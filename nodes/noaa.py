@@ -74,16 +74,18 @@ class Controller(udi_interface.Node):
 
         # Do an initial query to get filled in as soon as possible
         self.query_conditions(True)
-        if self.Parameters['Alert zone/county code'] is not None:
-            self.query_alerts(self.Parameters['Alert zone/county code'], True)
+
+        if self.Parameters['Alert location'] is not None:
+            self.query_alerts(self.Parameters['Alert location'], True)
+
         self.force = False
 
     def poll(self, polltype):
         if polltype == 'shortPoll':
             self.query_conditions(False)
         else:
-            if self.Parameters['Alert zone/county code'] is not None:
-                self.query_alerts(self.Parameters['Alert zone/county code'], False)
+            if self.Parameters['Alert location'] is not None:
+                self.query_alerts(self.Parameters['Alert location'], True)
 
     def update_driver(self, driver, value, force=False, prec=3):
         try:
@@ -160,7 +162,7 @@ class Controller(udi_interface.Node):
             return
 
         if code == '':
-            LOGGER.debug('Skipping alerts because no code configured.')
+            LOGGER.debug('Skipping alerts because no location configured.')
             return
 
         try:
@@ -171,9 +173,18 @@ class Controller(udi_interface.Node):
             # as of 5/4/2025, this might be:
             # https://api.weather.gov/alerts/active/zone/<zoneid>
             # but it appears to redirect the below automatically??
-            request = 'https://api.weather.gov/alerts/active.atom?'
-            request += 'zone=' + code
+            #request = 'https://api.weather.gov/alerts/active.atom?'
+            #request += 'zone=' + code
+
+            # as of 11/26/2026, use the lat/long location instead
+            # of a code. It's virtually impossible to look up the
+            # codes anymore. Now code should look like:
+            #  38.678,-121.083
+            request = 'https://api.weather.gov/alerts/active?point='
+            request += code
+
             LOGGER.debug('request = {}'.format(request))
+
 
             c = requests.get(request)
             xdata = c.text
@@ -277,8 +288,8 @@ class Controller(udi_interface.Node):
     def query(self, cmd=None):
         self.update_driver('ST', 1, force=True)  # Node server on-line status
         self.query_conditions(True)
-        if self.Parameters['Alert zone/county code'] is not None:
-            self.query_alerts(self.Parameters['Alert zone/county code'], True)
+        if self.Parameters['Alert location'] is not None:
+            self.query_alerts(self.Parameters['Alert location'], True)
 
     def discover(self, *args, **kwargs):
         # Create any additional nodes here
