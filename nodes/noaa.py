@@ -76,11 +76,11 @@ class Controller(udi_interface.Node):
         self.query_conditions(True)
 
         if self.Parameters['Alert location'] is not None:
-            self.query_alerts(self.Parameters['Alert location'], False, True)
+            self.query_alerts(self.Parameters['Alert location'], True)
 
         # for existing installations that have the code
         if self.Parameters['Alert zone/county code'] is not None:
-            self.query_alerts(self.Parameters['Alert zone/county code'], True, True)
+            self.query_alerts_code(self.Parameters['Alert zone/county code'], True)
 
         self.force = False
 
@@ -89,9 +89,9 @@ class Controller(udi_interface.Node):
             self.query_conditions(False)
         else:
             if self.Parameters['Alert location'] is not None:
-                self.query_alerts(self.Parameters['Alert location'], False, True)
+                self.query_alerts(self.Parameters['Alert location'], True)
             if self.Parameters['Alert zone/county code'] is not None:
-                self.query_alerts(self.Parameters['Alert zone/county code'], True, True)
+                self.query_alerts_code(self.Parameters['Alert zone/county code'], True)
 
     def update_driver(self, driver, value, force=False, prec=3):
         try:
@@ -162,7 +162,86 @@ class Controller(udi_interface.Node):
             LOGGER.error('Current observation update failure')
             LOGGER.error(e)
 
-    def query_alerts(self, code, old, force):
+    # as of 11/26/2026, use the lat/long location instead
+    # of a code. It's virtually impossible to look up the
+    # codes anymore. Now code should look like:
+    #  38.678,-121.083
+    def query_alerts(self, gps, force):
+        if not self.configured:
+            LOGGER.info('Skipping alerts because we aren\'t configured yet.')
+            return
+
+        if gps == '':
+            LOGGER.debug('Skipping alerts because no location configured.')
+            return
+
+        try:
+            request = 'https://api.weather.gov/alerts/active?point='
+            request += gps
+
+            LOGGER.debug('request = {}'.format(request))
+
+            c = requests.get(request)
+            jdata = c.json()
+            c.close()
+            LOGGER.debug(jdata)
+
+            # alerts are under features (an arrray)
+            if 'features' in jdata:
+                for feature in jdata['features']:
+                    if 'properties' in feature:
+                        # the alert info we want is in properties
+                        properties = feature['properties']
+                        if 'areaDesc' in properties:
+                            LOGGER.info('Weather Alerts for: {}'.format(properties['areaDesc']))
+                        if 'headline' in properties:
+                            LOGGER.info('  {}'.format(properties['headline']))
+                        if 'description' in properties:
+                            LOGGER.info('  {}'.format(properties['description']))
+                        if 'event' in properties:
+                            LOGGER.debug('ALERT: ' + properties['event'])
+                            self.update_driver('GV21', conditions.alert_to_id(properties['event']), force=force)
+                        if 'effective' in properties:
+                            LOGGER.debug('EFFECTIVE: ' + properties['effective'])
+                        if 'expires' in properties:
+                            LOGGER.debug('EXPIRES: ' + properties['expires'])
+                            #self.update_driver('TIME', item.text)
+                            #self.update_driver('TIME', 100343434)
+                        if 'status' in properties:
+                            LOGGER.debug('STATUS: ' + properties['status'])
+                            self.update_driver('GV22', conditions.status_to_id(properties['status']), force=force)
+                        if 'messageType' in properties:
+                            LOGGER.debug('TYPE: ' + properties['messageType'])
+                            self.update_driver('GV23', conditions.type_to_id(properties['messageType']), force=force)
+                        if 'category' in properties:
+                            LOGGER.debug('CATEGORY: ' + properties['category'])
+                            self.update_driver('GV24', conditions.category_to_id(properties['category']), force=force)
+                        if 'severity' in properties:
+                            LOGGER.debug('SEVERITY: ' + properties['severity'])
+                            self.update_driver('GV25', conditions.severity_to_id(properties['severity']), force=force)
+                        if 'urgency' in properties:
+                            LOGGER.debug('URGENCY: ' + properties['urgency'])
+                            self.update_driver('GV26', conditions.urgency_to_id(properties['urgency']), force=force)
+                        if 'certainty' in properties:
+                            LOGGER.debug('CERTAINTY: ' + properties['certainty'])
+                            self.update_driver('GV27', conditions.certainy_to_id(properties['certainty']), force=force)
+            else:
+                # if no features, then no alerts
+                LOGGER.debug('No alerts found')
+                self.update_driver('GV21', 0, force=force)
+                self.update_driver('GV22', 0, force=force)
+                self.update_driver('GV23', 0, force=force)
+                self.update_driver('GV24', 0, force=force)
+                self.update_driver('GV25', 0, force=force)
+                self.update_driver('GV26', 0, force=force)
+
+        except Exception as e:
+            LOGGER.error('Weather alert update failure')
+            LOGGER.error(e)
+
+
+
+    def query_alerts_code(self, code, force):
         if not self.configured:
             LOGGER.info('Skipping alerts because we aren\'t configured yet.')
             return
@@ -179,17 +258,9 @@ class Controller(udi_interface.Node):
             # as of 5/4/2025, this might be:
             # https://api.weather.gov/alerts/active/zone/<zoneid>
             # but it appears to redirect the below automatically??
-            if old:
-                request = 'https://api.weather.gov/alerts/active.atom?'
-                request += 'zone=' + code
+            request = 'https://api.weather.gov/alerts/active.atom?'
+            request += 'zone=' + code
 
-            # as of 11/26/2026, use the lat/long location instead
-            # of a code. It's virtually impossible to look up the
-            # codes anymore. Now code should look like:
-            #  38.678,-121.083
-            if not old:
-                request = 'https://api.weather.gov/alerts/active?point='
-                request += code
 
             LOGGER.debug('request = {}'.format(request))
 
@@ -300,10 +371,10 @@ class Controller(udi_interface.Node):
         # Query weather alerts
         if self.Parameters['Alert location'] is not None:
             LOGGER.debug('Query using ' + self.Parameters['Alert location'])
-            self.query_alerts(self.Parameters['Alert location'], False, True)
+            self.query_alerts(self.Parameters['Alert location'], True)
         if self.Parameters['Alert zone/county code'] is not None:
             LOGGER.debug('Query using ' + self.Parameters['Alert zone/county code'])
-            self.query_alerts(self.Parameters['Alert zone/county code'], True, True)
+            self.query_alerts_code(self.Parameters['Alert zone/county code'], True)
 
     def discover(self, *args, **kwargs):
         # Create any additional nodes here
