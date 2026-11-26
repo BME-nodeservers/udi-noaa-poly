@@ -76,7 +76,11 @@ class Controller(udi_interface.Node):
         self.query_conditions(True)
 
         if self.Parameters['Alert location'] is not None:
-            self.query_alerts(self.Parameters['Alert location'], True)
+            self.query_alerts(self.Parameters['Alert location'], False, True)
+
+        # for existing installations that have the code
+        if self.Parameters['Alert zone/county code'] is not None:
+-            self.query_alerts(self.Parameters['Alert zone/county code'], True, True)
 
         self.force = False
 
@@ -85,7 +89,9 @@ class Controller(udi_interface.Node):
             self.query_conditions(False)
         else:
             if self.Parameters['Alert location'] is not None:
-                self.query_alerts(self.Parameters['Alert location'], True)
+                self.query_alerts(self.Parameters['Alert location'], False, True)
+            if self.Parameters['Alert zone/county code'] is not None:
+-            self.query_alerts(self.Parameters['Alert zone/county code'], True, True)
 
     def update_driver(self, driver, value, force=False, prec=3):
         try:
@@ -156,7 +162,7 @@ class Controller(udi_interface.Node):
             LOGGER.error('Current observation update failure')
             LOGGER.error(e)
 
-    def query_alerts(self, code, force):
+    def query_alerts(self, code, old, force):
         if not self.configured:
             LOGGER.info('Skipping alerts because we aren\'t configured yet.')
             return
@@ -173,15 +179,17 @@ class Controller(udi_interface.Node):
             # as of 5/4/2025, this might be:
             # https://api.weather.gov/alerts/active/zone/<zoneid>
             # but it appears to redirect the below automatically??
-            #request = 'https://api.weather.gov/alerts/active.atom?'
-            #request += 'zone=' + code
+            if old:
+                request = 'https://api.weather.gov/alerts/active.atom?'
+                request += 'zone=' + code
 
             # as of 11/26/2026, use the lat/long location instead
             # of a code. It's virtually impossible to look up the
             # codes anymore. Now code should look like:
             #  38.678,-121.083
-            request = 'https://api.weather.gov/alerts/active?point='
-            request += code
+            if not old:
+                request = 'https://api.weather.gov/alerts/active?point='
+                request += code
 
             LOGGER.debug('request = {}'.format(request))
 
@@ -289,7 +297,9 @@ class Controller(udi_interface.Node):
         self.update_driver('ST', 1, force=True)  # Node server on-line status
         self.query_conditions(True)
         if self.Parameters['Alert location'] is not None:
-            self.query_alerts(self.Parameters['Alert location'], True)
+            self.query_alerts(self.Parameters['Alert location'], False, True)
+        if self.Parameters['Alert zone/county code'] is not None:
+            self.query_alerts(self.Parameters['Alert zone/county code'], True, True)
 
     def discover(self, *args, **kwargs):
         # Create any additional nodes here
