@@ -80,7 +80,7 @@ class Controller(udi_interface.Node):
 
         # for existing installations that have the code
         if self.Parameters['Alert zone/county code'] is not None:
--            self.query_alerts(self.Parameters['Alert zone/county code'], True, True)
+            self.query_alerts(self.Parameters['Alert zone/county code'], True, True)
 
         self.force = False
 
@@ -91,7 +91,7 @@ class Controller(udi_interface.Node):
             if self.Parameters['Alert location'] is not None:
                 self.query_alerts(self.Parameters['Alert location'], False, True)
             if self.Parameters['Alert zone/county code'] is not None:
--            self.query_alerts(self.Parameters['Alert zone/county code'], True, True)
+                self.query_alerts(self.Parameters['Alert zone/county code'], True, True)
 
     def update_driver(self, driver, value, force=False, prec=3):
         try:
@@ -296,9 +296,13 @@ class Controller(udi_interface.Node):
     def query(self, cmd=None):
         self.update_driver('ST', 1, force=True)  # Node server on-line status
         self.query_conditions(True)
+
+        # Query weather alerts
         if self.Parameters['Alert location'] is not None:
+            LOGGER.debug('Query using ' + self.Parameters['Alert location'])
             self.query_alerts(self.Parameters['Alert location'], False, True)
         if self.Parameters['Alert zone/county code'] is not None:
+            LOGGER.debug('Query using ' + self.Parameters['Alert zone/county code'])
             self.query_alerts(self.Parameters['Alert zone/county code'], True, True)
 
     def discover(self, *args, **kwargs):
